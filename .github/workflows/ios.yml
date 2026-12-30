@@ -1,0 +1,109 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*'] # a version tag also signs an IPA and uploads to TestFlight
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign a Release IPA (requires Apple signing secrets)
+        type: boolean
+        default: false
+      upload:
+        description: Upload the signed IPA to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  XCODE_MAJOR: '27'
+
+jobs:
+  # Runs on every push and PR with no Apple account: XcodeGen project generation,
+  # unit and UI tests on the iPhone simulator, simulator screenshot, and unsigned Release device build.
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: ci/clean.sh before
+      - run: ci/xcode.sh "${{ env.XCODE_MAJOR }}"
+      - name: Generate Xcode project with XcodeGen
+        run: ci/prepare.sh
+      - name: Run unit and UI tests and capture simulator screenshot
+        run: ci/simulator.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ios-simulator-screenshot
+          path: ci-out/simulator.png
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build unsigned Release device bundle
+        run: ci/build-unsigned.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ios-unsigned-app
+          path: ci-out/*-unsigned.app.zip
+          if-no-files-found: error
+          retention-days: 14
+      - if: ${{ always() }}
+        run: ci/clean.sh after
+
+  # Fails in seconds on Linux if any Apple secret is missing before booking a Mac.
+  secrets:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.sign || inputs.upload)) }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: ci/secrets.sh ${{ (inputs.upload || github.ref_type == 'tag') && 'upload' || '' }}
+        env:
+          CERTIFICATE_P12: ${{ secrets.CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE: ${{ secrets.PROVISIONING_PROFILE }}
+          APP_STORE_KEY: ${{ secrets.APP_STORE_KEY }}
+          APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+
+  # Archives a signed Release IPA with Xcode 27 and optionally uploads to TestFlight.
+  ship:
+    needs: [build, secrets]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.secrets.result == 'success' }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: ci/clean.sh before
+      - run: ci/xcode.sh "${{ env.XCODE_MAJOR }}"
+      - name: Generate Xcode project with XcodeGen
+        run: ci/prepare.sh
+      - run: ci/sign-in.sh
+        env:
+          CERTIFICATE_P12: ${{ secrets.CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE: ${{ secrets.PROVISIONING_PROFILE }}
+      - run: ci/archive.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ios-signed-ipa
+          path: |
+            ci-out/ipa/App.ipa
+            ci-out/ipa/dSYMs.zip
+          if-no-files-found: error
+          retention-days: 14
+      - if: ${{ inputs.upload || github.ref_type == 'tag' }}
+        run: ci/upload.sh
+        env:
+          APP_STORE_KEY: ${{ secrets.APP_STORE_KEY }}
+          APP_STORE_KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+      - if: ${{ always() }}
+        run: ci/clean.sh after

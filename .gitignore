@@ -1,0 +1,16 @@
+*.xcodeproj/
+*.xcworkspace/
+build/
+ci-out/
+ci-preview/
+DerivedData/
+.DS_Store
+*.p12
+*.p8
+*.cer
+*.pem
+*.csr
+*.key
+*.mobileprovision
+*.ipa
+*.xcarchive/
