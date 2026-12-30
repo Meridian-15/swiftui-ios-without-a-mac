@@ -1,12 +1,10 @@
 # How do I build a SwiftUI app from Windows (with Cursor, Claude Code or Codex) without a Mac?
 
-Keep your SwiftUI app as plain text with a `project.yml` file for XcodeGen, and let GitHub Actions' `xcode-27` runner build it for free in a public repository with no Apple account. Every push to `main` and every pull request generates the `.xcodeproj`, runs unit and UI tests, saves an iPhone simulator screenshot, and archives an unsigned device bundle (live execution on `xcode-27` is pending the first green run). An [AGENTS.md](AGENTS.md) file in the root tells Cursor, Claude Code, or Codex on Windows how to push, read failure logs, and inspect the screenshot after every edit.
+Keep your SwiftUI app as plain text with a `project.yml` file for XcodeGen, and let GitHub Actions' `xcode-27` runner build it for free in a public repository with no Apple account. Every push to `main` and every pull request generates the `.xcodeproj`, runs unit and UI tests, saves an iPhone simulator screenshot, and archives an unsigned device bundle. An [AGENTS.md](AGENTS.md) file in the root tells Cursor, Claude Code, or Codex on Windows how to push, read failure logs, and inspect the screenshot after every edit.
 
-<!-- After the first green GitHub Actions run on xcode-27, save simulator.png from the ios-simulator-screenshot artifact to docs/simulator.png, update the run link, and uncomment:
 <img src="docs/simulator.png" width="230" alt="This template's SwiftUI app in the iPhone simulator, captured by GitHub Actions">
 
-Captured on GitHub Actions' `xcode-27` runner from [its first green run](https://github.com/Meridian-15/swiftui-ios-without-a-mac/actions).
--->
+That's this repository's app on December 30, 2026, from [its first green run](https://github.com/Meridian-15/swiftui-ios-without-a-mac/actions/runs/52649893563): 11 minutes on GitHub's Mac, with the tests, this picture and the unsigned iPhone build.
 
 ## Free ways from Windows
 
@@ -126,7 +124,7 @@ Checked December 30, 2026: **XcodeGen `2.49.1`** ([release](https://github.com/y
 
 - **Checked offline (`ci/selftest.sh`):** syntax and permissions on all 11 scripts, Swift/test/`AGENTS.md` layout, `project.yml` parsing (iOS target preference, quotes, comments, `bundleIdPrefix`, overrides), `find_app_bundle` skipping `*-Runner.app`, `pick_iphone_simulator` merging duplicate `iOS 27.2` runtimes and avoiding `iPhone Duo`, `ci/secrets.sh` and `ci/upload.sh` validation, `ci/xcode.sh 27` RC skipping, mocked `ci/archive.sh` target-only signing patch and restore, and workflow permissions/build-before-boot order.
 - **Built on our Mac mini M6:** core files (`project.yml`, `Sources/HelloApp.swift`, `Sources/ContentView.swift`) via `npx -y roomier up` sent from a Mac (timings above).
-- **Pending the first green GitHub Actions run:** live `xcodegen generate`, `xcodebuild` unit and UI tests, `simulator.png` capture, and unsigned `iphoneos` archiving on `xcode-27`.
+- **Ran on GitHub's `xcode-27`** ([December 30, 2026](https://github.com/Meridian-15/swiftui-ios-without-a-mac/actions/runs/52649893563)): `xcodegen generate`, the unit and UI tests, the simulator picture, and the unsigned `iphoneos` archive.
 - **Not tried:** real Apple signing and TestFlight upload (`ship` job, requires a paid Apple Developer account) and `npx -y roomier up` sent from a Windows machine.
 
 ---
