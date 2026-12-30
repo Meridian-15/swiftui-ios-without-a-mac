@@ -35,34 +35,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== Booting simulator ==="
-xcrun simctl boot "$phone" 2>/dev/null || true
-xcrun simctl bootstatus "$phone" -b
-
-xcrun simctl status_bar "$phone" override \
-  --time "9:41" \
-  --batteryState charged \
-  --batteryLevel 100 \
-  --wifiBars 3 \
-  --cellularBars 4 2>/dev/null || true
-
-echo "=== Running unit and UI tests on $device_name ($runtime) ==="
+echo "=== Building app and tests before booting simulator ==="
+# Compile before booting the simulator so swiftc does not compete with simulator boot load on 3-core CI runners.
 # Ad-hoc signing ("-") needs no Apple account and keeps Apple silicon simulator UI test runners valid.
-xcodebuild test \
+xcodebuild build-for-testing \
   -project "$xcodeproj" \
   -scheme "$scheme" \
   -configuration Debug \
   -destination "id=$phone" \
   -derivedDataPath "$work/derived-data" \
-  -collect-test-diagnostics never \
   CODE_SIGN_IDENTITY="-" \
   CODE_SIGNING_REQUIRED=NO \
   DEVELOPMENT_TEAM=""
 
+echo "=== Running unit and UI tests on $device_name ($runtime) ==="
+xcodebuild test-without-building \
+  -project "$xcodeproj" \
+  -scheme "$scheme" \
+  -configuration Debug \
+  -destination "id=$phone" \
+  -derivedDataPath "$work/derived-data" \
+  -collect-test-diagnostics never
+
 sim_dir="$work/derived-data/Build/Products/Debug-iphonesimulator"
 app="$(find_app_bundle "$sim_dir" "$app_target" || true)"
 if [ -z "$app" ] || [ ! -d "$app" ]; then
-  stop "Simulator .app bundle was not created" "Expected a .app bundle under $sim_dir after \`xcodebuild test\`."
+  stop "Simulator .app bundle was not created" "Expected a .app bundle under $sim_dir after \`xcodebuild build-for-testing\`."
 fi
 
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null || project_meta bundle_id || true)"
@@ -72,6 +70,14 @@ fi
 exec_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist" 2>/dev/null || printf '%s' "$app_target")"
 
 echo "=== Relaunching $bundle_id cleanly for screenshot ==="
+xcrun simctl boot "$phone" 2>/dev/null || true
+xcrun simctl bootstatus "$phone" -b
+xcrun simctl status_bar "$phone" override \
+  --time "9:41" \
+  --batteryState charged \
+  --batteryLevel 100 \
+  --wifiBars 3 \
+  --cellularBars 4 2>/dev/null || true
 xcrun simctl terminate "$phone" "$bundle_id" 2>/dev/null || true
 xcrun simctl install "$phone" "$app"
 launch_out="$(xcrun simctl launch "$phone" "$bundle_id")"

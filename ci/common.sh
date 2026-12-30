@@ -110,7 +110,7 @@ with open(spec_path, "r", encoding="utf-8") as f:
                 current_target = m.group(1).strip()
                 target_indent = indent
                 if current_target not in targets:
-                    targets[current_target] = {"type": "", "bundle_id": ""}
+                    targets[current_target] = {"type": "", "platform": "", "bundle_id": ""}
                     target_order.append(current_target)
             continue
 
@@ -128,6 +128,8 @@ with open(spec_path, "r", encoding="utf-8") as f:
         if not in_settings:
             if key == "type":
                 targets[current_target]["type"] = val
+            elif key == "platform":
+                targets[current_target]["platform"] = val
             elif key == "settings":
                 in_settings = True
                 settings_indent = indent
@@ -139,6 +141,11 @@ if not project_name:
     sys.exit(1)
 
 app_target = override_target
+if not app_target:
+    for name in target_order:
+        if targets[name]["type"] == "application" and "ios" in targets[name]["platform"].lower():
+            app_target = name
+            break
 if not app_target:
     for name in target_order:
         if targets[name]["type"] == "application":
@@ -232,6 +239,9 @@ find_app_bundle() {
   fi
   while IFS= read -r candidate; do
     [ -n "$candidate" ] || continue
+    case "${candidate##*/}" in
+      *-Runner.app) continue ;;
+    esac
     found="$candidate"
     count=$((count + 1))
   done < <(find "$dir" -maxdepth 1 -mindepth 1 -type d -name '*.app' | sort)

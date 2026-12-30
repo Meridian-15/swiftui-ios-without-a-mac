@@ -51,6 +51,10 @@ name: "My App" # inline comment
 options:
   bundleIdPrefix: com.acme
 targets:
+  MacHelper:
+    type: application
+    platform: macOS
+    sources: [MacSources]
   HelperLib:
     type: framework
     platform: iOS
@@ -63,11 +67,17 @@ targets:
     platform: iOS
 YAML
 [ "$(CI_PROJECT_YML="$tmp/custom.yml" project_meta project_name)" = "My App" ] || fail "quoted project_name mismatch"
-[ "$(CI_PROJECT_YML="$tmp/custom.yml" project_meta app_target)" = "PocketApp" ] || fail "application target selection mismatch"
+[ "$(CI_PROJECT_YML="$tmp/custom.yml" project_meta app_target)" = "PocketApp" ] || fail "iOS application target selection mismatch"
 [ "$(CI_PROJECT_YML="$tmp/custom.yml" project_meta bundle_id)" = "com.acme.PocketApp" ] || fail "bundleIdPrefix fallback mismatch"
 [ "$(CI_PROJECT_YML="$tmp/custom.yml" CI_BUNDLE_ID="org.override.app" project_meta bundle_id)" = "org.override.app" ] || fail "CI_BUNDLE_ID override mismatch"
 [ "$(CI_PROJECT_YML="$tmp/custom.yml" CI_SCHEME="CustomScheme" project_meta scheme)" = "CustomScheme" ] || fail "CI_SCHEME override mismatch"
-ok "project.yml parsing, application target detection, and overrides"
+ok "project.yml parsing, iOS application target detection, and overrides"
+
+# 3b. find_app_bundle skips UI test runner bundles and handles spaces in app names.
+mkdir -p "$tmp/sim-products/My Custom App.app" "$tmp/sim-products/HelloSwiftUIUITests-Runner.app"
+found_app="$(find_app_bundle "$tmp/sim-products" "HelloSwiftUI")"
+[ "$found_app" = "$tmp/sim-products/My Custom App.app" ] || fail "find_app_bundle failed with Runner.app present: $found_app"
+ok "find_app_bundle ignores UI test runner bundles and handles spaced app names"
 
 # 4. Simulator picker handles duplicate iOS 27.2 runtimes, iPhone Duo, numeric versions, and fallbacks.
 sim_standard="$(pick_iphone_simulator <<'JSON'
@@ -264,7 +274,27 @@ MOCK
   ok "ci/archive.sh mocked archive, target-only patch, export.plist escaping, and cleanup restore"
 fi
 
-# 7. Workflows use minimal permissions and reference existing scripts.
+# 5b. ci/upload.sh rejects base64-encoded .p8 keys and strips Windows CRLF.
+up_repo="$tmp/upload-repo"
+mkdir -p "$up_repo/ci-out/ipa" "$up_repo/mockbin"
+echo "dummy-ipa" > "$up_repo/ci-out/ipa/App.ipa"
+cat > "$up_repo/mockbin/xcrun" <<'MOCK'
+#!/bin/bash
+set -euo pipefail
+[ "$1" = "altool" ] && [ "$2" = "--upload-package" ]
+key_file="$API_PRIVATE_KEYS_DIR/AuthKey_ABC1234567.p8"
+[ -f "$key_file" ]
+! grep -q $'\r' "$key_file"
+grep -q 'BEGIN PRIVATE KEY' "$key_file"
+MOCK
+chmod +x "$up_repo/mockbin/xcrun"
+if (cd "$up_repo" && PATH="$up_repo/mockbin:$PATH" APP_STORE_KEY="LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t" APP_STORE_KEY_ID="ABC1234567" APP_STORE_ISSUER_ID="00000000-0000-0000-0000-000000000000" bash "$OLDPWD/ci/upload.sh" >/dev/null 2>&1); then
+  fail "ci/upload.sh accepted base64-encoded APP_STORE_KEY"
+fi
+(cd "$up_repo" && PATH="$up_repo/mockbin:$PATH" APP_STORE_KEY=$'-----BEGIN PRIVATE KEY-----\r\nTESTKEY\r\n-----END PRIVATE KEY-----\r' APP_STORE_KEY_ID=" ABC1234567 " APP_STORE_ISSUER_ID=" 00000000-0000-0000-0000-000000000000 " bash "$OLDPWD/ci/upload.sh" >/dev/null)
+ok "ci/upload.sh rejects base64 .p8 input and strips CRLF/whitespace"
+
+# 7. Workflows use minimal permissions, reference existing scripts, and ci/simulator.sh builds before booting.
 python3 - <<'PY'
 import os, re
 for wf in (".github/workflows/ios.yml", ".github/workflows/scripts.yml"):
@@ -273,7 +303,10 @@ for wf in (".github/workflows/ios.yml", ".github/workflows/scripts.yml"):
     assert "permissions:\n  contents: read" in text, f"{wf} missing minimal contents: read permission"
     for match in re.findall(r"\bci/[a-z0-9_-]+\.sh\b", text):
         assert os.path.isfile(match), f"Workflow {wf} references missing script {match}"
+with open("ci/simulator.sh", encoding="utf-8") as f:
+    sim = f.read()
+assert sim.index("build-for-testing") < sim.index("simctl boot"), "ci/simulator.sh must compile before booting simulator"
 PY
-ok "workflow permissions and script references verified"
+ok "workflow permissions, script references, and build-before-boot order verified"
 
 echo "All $passed offline checks passed."

@@ -23,30 +23,30 @@ You are editing a native iOS SwiftUI app from Windows (or Linux) without a local
 
 ## How to verify your changes on GitHub Actions (free on public repos)
 
-Use the [GitHub CLI](https://cli.github.com/) (`gh`) after every meaningful change.
+Use the [GitHub CLI](https://cli.github.com/) (`gh`) after every meaningful change. `.github/workflows/ios.yml` runs on pushes to `main`, on pull requests, and on manual `workflow_dispatch` runs (a plain push to a feature branch without a PR will not trigger it).
 
-1. **Commit and push** (work on a branch or `main`):
+1. **Commit and push** (to `main`, or to a feature branch with an open PR):
    ```sh
    git add -A
    git commit -m "Describe the change"
    git push
    ```
+   If you are on a branch without a PR yet, either open one (`gh pr create --fill`) or start a manual run on that branch (`gh workflow run ios.yml --ref <branch>`).
 2. **Find the run and wait for it to finish:**
    ```sh
    gh run list --workflow=ios.yml --limit 5
-   gh run watch <run-id>
+   gh run watch <run-id> --exit-status
    ```
 3. **If the run failed, read only the failing step logs:**
    ```sh
    gh run view <run-id> --log-failed
    ```
    Fix the compiler error, failing unit test, or failing UI test, push again, and re-check. Do not guess that a fix compiled without seeing a green `build` job.
-4. **When the run is green, download and inspect the simulator screenshot:**
+4. **When the run is green, download and inspect the simulator screenshot** (this command works in Windows PowerShell, cmd, Git Bash, Linux, and macOS):
    ```sh
-   rm -rf ci-preview
-   gh run download <run-id> -n ios-simulator-screenshot -D ci-preview
+   gh run download <run-id> -n ios-simulator-screenshot -D ci-preview/<run-id>
    ```
-   Open `ci-preview/simulator.png` and look at it directly. Check for clipped text, overlapping views, blank launch screens, wrong colors, or broken spacing. Do not claim a visual change looks right without inspecting `ci-preview/simulator.png`.
+   Open `ci-preview/<run-id>/simulator.png` and look at it directly. Check for clipped text, overlapping views, blank launch screens, wrong colors, or broken spacing. Do not claim a visual change looks right without inspecting `simulator.png`. To inspect the unsigned device build artifact too, download `-n ios-unsigned-app`.
 5. **Keep `ci-preview/` out of git** (it is listed in `.gitignore`).
 
 ## When you need a live simulator or faster edit loops
@@ -57,7 +57,7 @@ GitHub Actions takes a few minutes per push and only returns a static screenshot
 npx -y roomier up
 ```
 
-`up` installs `xcodegen` on the Mac if missing, runs `xcodegen generate`, builds the app, boots the iPhone simulator, saves a screenshot in the local folder, and prints the browser link where the user can tap through the simulator. Check `npx -y roomier mac` or https://roomier.dev/docs/macs.md before suggesting a rental; never order or pay without the user's explicit instruction.
+`up` copies the folder over, installs `xcodegen` if missing, builds the Xcode project, opens it in the iPhone simulator in the browser, and saves a screenshot locally (tested on this template's core files from a Mac, not yet from Windows). Check `npx -y roomier mac` or https://roomier.dev/docs/macs.md before suggesting a rental; never order or pay without the user's explicit instruction.
 
 ## Secrets and signing safety
 

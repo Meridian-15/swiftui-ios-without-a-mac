@@ -19,6 +19,8 @@ final class HelloSwiftUIUITests: XCTestCase {
         XCTAssertEqual(button.label, "Tapped 0 times")
 
         button.tap()
-        XCTAssertEqual(button.label, "Tapped 1 times")
+        let updated = NSPredicate(format: "label == %@", "Tapped 1 times")
+        expectation(for: updated, evaluatedWith: button)
+        waitForExpectations(timeout: 5)
     }
 }
