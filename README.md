@@ -6,6 +6,8 @@ Keep your SwiftUI app as plain text with a `project.yml` file for XcodeGen, and 
 
 That's this repository's app on December 30, 2026, from [its first green run](https://github.com/Meridian-15/swiftui-ios-without-a-mac/actions/runs/52649893563): 11 minutes on GitHub's Mac, with the tests, this picture and the unsigned iPhone build.
 
+We're [Roomier](https://roomier.dev), and we rent out Macs. If you need to tap through your app instead of reading CI screenshots, `npx -y roomier up` in your project folder on Windows builds it on a rented Mac mini M6 and opens it in an iPhone simulator in your browser. Xcode 27.3 and the iPhone simulator are on it, and nobody asks for your ID. It's [US$15 a day](https://roomier.dev/mac/order?for=day&from=github), US$59 a week or US$139 a month. [What it's good for](#when-you-want-a-live-iphone-simulator-from-windows)
+
 ## Your app comes from Codex Cloud
 
 Since December 28, 2026, Codex Cloud previews an iPhone app in your browser. The preview doesn't install anything: "To build, sign, and install the native app, you'll need a Mac with Xcode," says [OpenAI's help page](https://help.openai.com/en/articles/20001545-using-codex-cloud). This workflow is that Mac. Create a repository from this template, let Codex put the app's Swift files into `Sources/`, and push. The first run says what Xcode doesn't accept, and [the `ship` job](#signing-and-testflight-from-windows-no-mac-required) gets it to your phone through TestFlight.
